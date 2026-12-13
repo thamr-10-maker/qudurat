@@ -93,7 +93,7 @@ function compose(to, kind) { const P = people(), single = to && !['all'].include
     <div id="task-box" class="row2"${kind === 'task' ? '' : ' hidden'}><label>موعد الإنجاز<input type="date" name="due" value="${addDays(TODAY(), 3)}"></label><label>المادة<select name="subj"><option value="">عام</option>${SUBJ().map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label></div>
     <div class="row2"><label>مرفق<select name="atype" data-ch="attCh"><option value="">بدون</option><option value="link">رابط</option><option value="img">صورة</option><option value="file">ملف</option></select></label><label id="att-url" hidden>الرابط<input name="aurl" type="url" placeholder="https://"></label><label id="att-file" hidden>اختاري<input name="afile" type="file"></label></div>
     <label class="tick"><input type="checkbox" name="reply"${kind === 'dm' ? ' checked' : ''}><span>اسمحي للطلاب بالرد</span></label><button class="btn wide">${ico('send')}إرسال</button></form>`, 'tall'); }
-const CHANGES = { subjSecs: el => { el.form.sec.innerHTML = secOpts(el.value, ''); }, stSort: el => { UI.stSort = el.value; render(); },
+const CHANGES = { exam: el => { if (el.value) { S.settings.exam = el.value; save(); render(); } }, subjSecs: el => { el.form.sec.innerHTML = secOpts(el.value, ''); }, stSort: el => { UI.stSort = el.value; render(); },
   sendToCh: el => { $('#one-box').hidden = el.value !== 'one'; }, sendKindCh: el => { $('#task-box').hidden = el.value !== 'task'; el.form.reply.checked = el.value === 'dm'; },
   attCh: el => { $('#att-url').hidden = el.value !== 'link'; $('#att-file').hidden = !(el.value === 'img' || el.value === 'file'); if (el.value === 'img') el.form.afile.accept = 'image/*'; else el.form.afile.removeAttribute('accept'); } };
 FORMS.send = async (f, d) => { let to = d.to; if (to === 'one') { const p = people().find(x => x.name === (d.one || '').trim()); if (!p) return toast('اختاري طالب من القائمة'); to = p.id === 'me' ? 'me' : [p.id]; }
@@ -119,7 +119,8 @@ INPUTS.quota = v => { S.settings.quota = Math.max(1, +v || 1); save(); };
 
 /* ---------- الإعدادات ---------- */
 V.asettings = () => `<header class="ph"><h1>الإعدادات</h1></header>
-  <section class="card set"><header><h2>الدخول والأكواد</h2><a href="#/a/store">المتجر</a></header><p class="muted pad">كل مشترٍ يطلع له كود خاص تلقائيًا بعد الدفع. الكود يشتغل مرة واحدة، والبوت يربطه بحساب الطالب في تيليجرام. ما فيه رابط مشترك ينتشر، وما فيه كلمات سر.</p></section>
+  <section class="card set"><header><h2>كود الدعوة</h2><button class="btn sm ghost" data-a="newCode">كود جديد</button></header><p class="code-big" dir="ltr">${esc(S.settings.code)}</p><p class="muted pad">أرسليه في قناتك. الطالب يدخل باسمه وهذا الكود. إذا انتشر الكود خارج القناة، اطلبي كود جديد والقديم يتوقف.</p></section>
+  <section class="card set"><header><h2>موعد الاختبار</h2></header><label>أول يوم في الاختبارات<input type="date" data-ch="exam" value="${S.settings.exam}"></label><p class="muted pad">يظهر للطلاب في الرئيسية: باقي ${ar(daysLeft())} يوم.</p></section>
   <section class="card"><header><h2>المواد والأقسام</h2><span class="muted">تظهر جاهزة للطالب في خطته</span></header>
     ${SUBJ().map(s => `<div class="subj" style="--c:${s.color}"><b>${esc(s.name)}</b><div>${s.secs.map((x, i) => `<span>${esc(x)}<button data-a="delSec" data-s="${s.id}" data-i="${i}" aria-label="حذف القسم">×</button></span>`).join('')}<form data-f="addSec" data-s="${s.id}"><input name="sec" maxlength="40" placeholder="قسم جديد" aria-label="قسم جديد في ${esc(s.name)}"><button class="icb" aria-label="إضافة">${ico('plus')}</button></form></div></div>`).join('')}</section>
   <section class="card"><header><h2>نظام النقاط</h2></header><div class="rules">${RULES.map(([a, b]) => `<p><span>${a}</span><b>+${ar(b)}</b></p>`).join('')}</div></section>
@@ -128,4 +129,4 @@ V.asettings = () => `<header class="ph"><h1>الإعدادات</h1></header>
 ACT.newCode = () => { S.settings.code = 'BASMA' + Math.floor(1000 + Math.random() * 9000); save(); render(); toast('الكود القديم توقف'); };
 ACT.delSec = e => { subj(e.dataset.s).secs.splice(+e.dataset.i, 1); save(); render(); };
 FORMS.addSec = (f, d) => { if (d.sec.trim()) { subj(f.dataset.s).secs.push(d.sec.trim()); save(); render(); } };
-ACT.reset = () => { localStorage.removeItem(KEY); load(); save(); go('#/store'); render(); toast('رجعت النسخة من البداية'); };
+ACT.reset = () => { localStorage.removeItem(KEY); load(); save(); go('#/login'); render(); toast('رجعت النسخة من البداية'); };

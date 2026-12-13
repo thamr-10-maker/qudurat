@@ -1,5 +1,5 @@
 /* نظام بسمة · core: the saved state, dates, points, small UI pieces shared by the student's side and the control panel */
-const KEY = 'basma-demo-v4';
+const KEY = 'basma-demo-v5';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const ar = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 1 });   // western digits, as on her store
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,12 +23,12 @@ const hrs = h => { const H = Math.floor(h), M = Math.round((h - H) * 60); return
 
 /* ---- the saved state ---- */
 const FRESH = () => ({
-  v: 4, role: null, cart: [], orders: [], products: JSON.parse(JSON.stringify(PRODUCTS0)), theme: 'dark', me: null, tasks: [], logs: {}, notif: [], threads: [], sessions: [], groups: [], over: {}, attended: {},
-  settings: { code: 'BASMA2026', quota: 2, push: false },
+  v: 5, role: null, cart: [], orders: [], products: JSON.parse(JSON.stringify(PRODUCTS0)), theme: 'light', lessons: [], me: null, tasks: [], logs: {}, notif: [], threads: [], sessions: [], groups: [], over: {}, attended: {},
+  settings: { code: 'BASMA2026', quota: 2, push: false, exam: '2027-05-26' },
   subjects: JSON.parse(JSON.stringify(SEED.SUBJECTS)),
 });
 let S;
-function load() { try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; } if (!S || S.v !== 4) { S = FRESH(); seedWorld(); } }
+function load() { try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; } if (!S || S.v !== 5) { S = FRESH(); seedWorld(); } }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 const FAKES = SEED.students();
 const fakes = () => FAKES.filter(f => !(S.over[f.id] && S.over[f.id].deleted));
@@ -146,3 +146,8 @@ function phase(s, now = Date.now()) { const cyc = (s.focus + s.brk) * 6e4, tot =
 const mmss = ms => { const t = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60; return (h ? ar(h) + ':' : '') + String(m).padStart(2, '0').replace(/\d/g, x => '0123456789'[x]) + ':' + String(s).padStart(2, '0').replace(/\d/g, x => '0123456789'[x]); };
 const crowd = s => { const r = SEED.rng(s.seed || 7), n = 9 + Math.floor(r() * 30), out = []; for (let i = 0; i < n; i++) out.push(FAKES[Math.floor(r() * FAKES.length)]); return out; };
 const sessLink = s => location.origin + location.pathname + '#/s/' + s.id;
+
+/* days left to the exam (Basma sets the date once for everyone) */
+function daysLeft() { const a = new Date(TODAY() + 'T00:00:00'), b = new Date((S.settings.exam || '2027-05-26') + 'T00:00:00'); return Math.max(0, Math.round((b - a) / 864e5)); }
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+function examDay() { const b = new Date((S.settings.exam || '2027-05-26') + 'T00:00:00'); return `${ar(b.getDate())} ${MONTHS[b.getMonth()]}`; }

@@ -22,6 +22,7 @@ V.home = () => { const t = TODAY(), me = S.me, tasks = dayTasks(t), wk = weekTas
         <div class="chip"><b>${ar(w.pts)}</b><span>نقطة هذا الأسبوع</span></div><div class="chip"><b>${ar(h)}</b><span>ساعة اليوم</span></div></div>
       <div class="beads" aria-label="التزامك هذا الأسبوع">${[0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(ws, i); return `<span class="${committed(d) ? 'on' : ''}${d === t ? ' now' : ''}${d > t ? ' fut' : ''}"><i></i>${DAY1[i]}</span>`; }).join('')}</div>
     </section>
+    <section class="count"><div><span>باقي على التحصيلي</span><b>${ar(daysLeft())}<i>يوم</i></b><small>الاختبارات تبدأ ${examDay()}</small></div><img src="img/mascot.jpg" alt="" width="120" height="166"></section>
     ${live ? `<a class="livecard ${live.p.st}" href="#/s/${live.s.id}"><div class="pulse"></div><div><b>${esc(live.s.title)}</b><span>${live.p.st === 'soon' ? 'تبدأ ' + when(live.s.start) : `شغّالة الآن ، ${ar(crowd(live.s).length)} يذاكرون`}</span></div><em>${live.p.st === 'soon' ? 'التفاصيل' : 'ادخل'}</em></a>` : ''}
     <section class="card"><header><h2>مهام اليوم</h2><a href="#/plan">الخطة</a></header>
       ${tasks.length ? tasks.map(x => taskRow(x)).join('') : empty('يومك فاضي', 'أضف أول مهمة، ولو صغيرة.', `<button class="btn sm" data-a="newTask">أضف مهمة</button>`)}
@@ -166,8 +167,6 @@ V.me = () => { const me = S.me, st = myStats(), t = TODAY(), vals = [], labs = [
   const dl = (a, b) => a === b ? '<i class="eq">مثل الأسبوع الماضي</i>' : a > b ? `<i class="up">▲ ${ar(Math.round((a - b) * 10) / 10)} عن الأسبوع الماضي</i>` : `<i class="dn">▼ ${ar(Math.round((b - a) * 10) / 10)} عن الأسبوع الماضي</i>`;
   return `<header class="ph"><h1>حسابي</h1></header>
     <section class="prof">${avatar(me, 'xl')}<div><b>${esc(me.name)}</b><span>${esc(me.goal || '')}</span><i>${me.phone ? `<span dir="ltr">${esc(me.phone)}</span>` : 'مربوط بحسابك في تيليجرام'}</i></div><button class="btn sm ghost" data-a="editMe">تعديل</button></section>
-    <a class="livecard soon" href="#/mine"><span class="av gr">${ico('bag')}</span><div><b>مشترياتي</b><span>ملفاتك وكود اشتراكك</span></div><em>افتح</em></a>
-    <section class="card"><header><h2>تقرير ولي الأمر</h2><a href="#/r">شوفه</a></header><p class="muted">رابط واحد ترسله لوالدك أو والدتك: يشوفون التزامك هذا الأسبوع فقط، بدون رسائلك.</p><button class="btn sm ghost" data-a="shareRep">${ico('link')}انسخ رابط التقرير</button></section>
     <section class="stats"><div><b>${ar(Math.round(st.hours))}</b><span>إجمالي ساعات المذاكرة</span></div><div><b>${ar(st.days)}</b><span>يوم التزام</span></div><div><b>${ar(st.pct)}%</b><span>إكمال الخطة</span></div>
       <div><b>${ar(st.done)}</b><span>مهمة منجزة</span></div><div class="hot"><b>${ar(st.streak)}</b><span>يوم متتالي الآن</span></div><div><b>${ar(st.best)}</b><span>أطول سلسلة</span></div></section>
     <section class="card"><header><h2>ساعاتك آخر 14 يوم</h2><span class="muted">${ar(Math.round(vals.reduce((a, b) => a + b, 0)))} ساعة</span></header>${bars(vals, labs, { hi: 13 })}
@@ -183,4 +182,19 @@ ACT.editMe = () => { const m = S.me; sheet(`<h2>بياناتي</h2><form data-f=
   <label>لون الصورة</label><div class="colors">${SEED.AV.map(c => `<label><input type="radio" name="color" value="${c}"${c === m.color ? ' checked' : ''}><span style="--c:${c}"></span></label>`).join('')}</div><button class="btn wide">حفظ</button></form>`); };
 FORMS.saveMe = (f, d) => { S.me.name = d.name.trim() || S.me.name; S.me.color = d.color || S.me.color; save(); closeSheet(); render(); toast('تم الحفظ'); };
 const TOGGLES = { showTop: v => { S.me.showTop = v; }, dark: v => { S.theme = v ? 'dark' : 'light'; applyTheme(); }, push: v => { if (v) ACT.push(); else S.settings.push = false; } };
-ACT.logout = () => { S.role = null; save(); go('#/store'); };
+ACT.logout = () => { S.role = null; UI.liveSeen = false; save(); go('#/login'); };
+
+/* ---------- دروسي: the book's sections are ready; the student adds his own lessons under each ---------- */
+V.lessons = () => { const sid = UI.lesS || S.subjects[0].id, sb = subj(sid), L = S.lessons || (S.lessons = []), all = L.filter(x => x.subj === sid), dn = all.filter(x => x.done).length;
+  return `<header class="ph"><h1>دروسي</h1></header><p class="lead">الأقسام جاهزة من كتاب التحصيلي. أضف دروسك تحت كل قسم، وعلّم على اللي خلصته.</p>
+    <div class="pills">${S.subjects.map(x => { const n = L.filter(y => y.subj === x.id).length; return `<button class="${x.id === sid ? 'on' : ''}" style="--c:${x.color}" data-a="lesS" data-v="${x.id}">${esc(x.name)}${n ? `<i>${ar(n)}</i>` : ''}</button>`; }).join('')}</div>
+    <section class="card les-card" style="--c:${sb.color}"><header><h2>${esc(sb.name)}</h2><span class="muted">${all.length ? `${ar(dn)} من ${ar(all.length)} درس` : 'ما أضفت دروس بعد'}</span></header>
+      ${sb.secs.map((sec, i) => { const ls = all.filter(x => x.sec === sec), d = ls.filter(x => x.done).length, open = ls.length || UI.lesOpen === sid + i;
+        return `<div class="les${open ? ' open' : ''}"><button class="les-h" data-a="lesOpen" data-v="${sid + i}" aria-expanded="${open ? 'true' : 'false'}"><em>${ar(i + 1)}</em><b>${esc(sec)}</b><span>${ls.length ? `${ar(d)}/${ar(ls.length)}` : ico('plus')}</span></button>
+          ${open ? `<div class="les-b">${ls.map(x => `<div class="les-r${x.done ? ' done' : ''}"><button class="ck" data-a="lesT" data-id="${x.id}" role="checkbox" aria-checked="${x.done}" aria-label="${x.done ? 'رجّعه غير منجز' : 'خلصته'}">${x.done ? ico('check') : ''}</button><b>${esc(x.title)}</b><button class="x" data-a="lesD" data-id="${x.id}" aria-label="حذف الدرس">×</button></div>`).join('')}
+            <form data-f="addLesson" data-s="${sid}" data-i="${i}"><input name="t" required maxlength="60" placeholder="اسم الدرس" aria-label="درس جديد في ${esc(sec)}"><button class="btn sm">أضف</button></form></div>` : ''}</div>`; }).join('')}</section>`; };
+ACT.lesS = e => { UI.lesS = e.dataset.v; UI.lesOpen = null; render(); };
+ACT.lesOpen = e => { UI.lesOpen = UI.lesOpen === e.dataset.v ? null : e.dataset.v; render(); const i = $('.les.open form input'); };
+ACT.lesT = e => { const x = S.lessons.find(y => y.id === e.dataset.id); if (!x) return; x.done = !x.done; x.doneAt = x.done ? TODAY() : null; save(); render(); if (x.done) toast('ممتاز، درس خلص'); };
+ACT.lesD = e => { S.lessons = S.lessons.filter(y => y.id !== e.dataset.id); save(); render(); };
+FORMS.addLesson = (f, d) => { const t = d.t.trim(); if (!t) return; const sb = subj(f.dataset.s), i = +f.dataset.i; (S.lessons || (S.lessons = [])).push({ id: uid(), subj: sb.id, sec: sb.secs[i], title: t, done: false, at: Date.now() }); UI.lesOpen = sb.id + i; save(); render(); const inp = $(`form[data-s="${sb.id}"][data-i="${i}"] input`); if (inp) inp.focus(); };
