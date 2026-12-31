@@ -2,7 +2,8 @@
 /* أدوات الواجهة: تنسيق الأرقام والتواريخ، الجداول، الرسوم، النوافذ والنماذج */
 const $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const TODAY = (() => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); })();
+const todayISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
+let TODAY = todayISO();          // moves on at midnight while the program stays open (see app.js)
 
 /* ---------- numbers and dates ---------- */
 const NF = [0, 1, 2].map(d => new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -113,7 +114,7 @@ function toast(msg, bad) { let t = $('#toast'); if (!t) t = document.body.append
 const Dlg = { stack: [],
   open(html, cls) { const ov = document.createElement('div'); ov.className = 'ov'; ov.innerHTML = `<div class="dlg ${cls || ''}" role="dialog" aria-modal="true">${html}</div>`; document.body.appendChild(ov); this.stack.push({ ov, back: document.activeElement }); document.body.classList.add('lock');
     ov.addEventListener('mousedown', e => { if (e.target === ov) ov.dataset.down = '1'; }); ov.addEventListener('click', e => { if (e.target.closest('[data-close]') || (e.target === ov && ov.dataset.down)) this.close(); delete ov.dataset.down; });
-    const f = $('input:not([type=hidden]):not([type=date]),select,textarea,button.pri', ov); if (f) setTimeout(() => f.focus(), 30); return ov.firstElementChild; },
+    const f = $('input:not([type=hidden]):not([type=date]),select,textarea,button.pri', ov); if (f) try { f.focus({ preventScroll: true }); } catch (e) {} return ov.firstElementChild; },
   close() { const top = this.stack.pop(); if (!top) return; top.ov.remove(); if (!this.stack.length) document.body.classList.remove('lock'); if (top.back && top.back.focus) try { top.back.focus(); } catch (e) {} },
   closeAll() { while (this.stack.length) this.close(); } };
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && Dlg.stack.length) { e.preventDefault(); Dlg.close(); } });

@@ -1,12 +1,14 @@
 'use strict';
 /* التطبيق: حفظ البيانات، التنقل، المستندات ونماذج الإدخال، التنبيهات */
-const E = Engine, KEY = 'mazraa-db-v1', UKEY = 'mazraa-ui-v1';
+const E = Engine, DEMO = APP.edition === 'demo', UKEY = APP.ns === 'mazraa' ? 'mazraa-ui-v1' : APP.ns + '-ui', FODDER0 = DEMO ? 'مزرعة البونيكام' : 'مزرعة الأعلاف';
 let DB, L, DOCS = {}, EDITING = false, VIEWING = false;
 const UI = (() => { try { return Object.assign({ per: '12m' }, JSON.parse(localStorage.getItem(UKEY) || '{}')); } catch (e) { return { per: '12m' }; } })();
 const saveUI = () => { try { localStorage.setItem(UKEY, JSON.stringify(UI)); } catch (e) {} };
-const loadDB = () => { try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); return d && Array.isArray(d.docs) ? d : null; } catch (e) { return null; } };
-const saveDB = () => { try { localStorage.setItem(KEY, JSON.stringify(DB)); return true; } catch (e) { toast('تعذّر الحفظ على هذا الجهاز. نزّل نسخة احتياطية من الإعدادات.', true); return false; } };
-function rebuild() { L = E.build(DB, TODAY); DOCS = {}; DB.docs.forEach(x => DOCS[x.id] = x); }
+const saveDB = () => { const ok = Store.save(DB); if (!ok) toast('تعذّر الحفظ على هذا الجهاز. نزّل نسخة احتياطية من الإعدادات.', true); return ok; };
+/* two windows of the program on one device: the one that is behind must not save over the other */
+const stale = () => { if (Store.fresh(DB)) return ''; setTimeout(() => location.reload(), 1800); return 'تغيّرت البيانات من نافذة أخرى للبرنامج. تُحمَّل الآن أحدث البيانات، ثم أعد الإدخال.'; };
+const farmName = () => DB.set.farm || 'مزرعتي';
+function rebuild() { E.SECT.f.n = DB.set.fodder || FODDER0; L = E.build(DB, TODAY); DOCS = {}; DB.docs.forEach(x => DOCS[x.id] = x); }
 
 /* ---------- the period every screen reads ---------- */
 const PERIODS = [['m', 'هذا الشهر'], ['q', 'آخر 3 أشهر'], ['y', 'منذ بداية السنة'], ['12m', 'آخر 12 شهراً'], ['all', 'كل المدة'], ['c', 'مدة أحددها']];
@@ -71,7 +73,7 @@ const FORMS = {
   xfer: { t: 'xfer', title: 'تحويل بين الصندوق والبنك', inp: x => Object.assign({}, x, { dir: x.from === '1102' ? 'b' : 'c' }), out: v => ({ d: v.d, amt: v.amt, note: v.note, from: v.dir === 'b' ? '1102' : '1101', to: v.dir === 'b' ? '1101' : '1102' }),
     fields: () => [fDate(), { k: 'dir', l: 'الاتجاه', type: 'seg', def: 'c', opts: [['c', 'إيداع من الصندوق في البنك'], ['b', 'سحب من البنك إلى الصندوق']] }, { k: 'amt', l: 'المبلغ', type: 'num', req: 1, suf: 'ر.س' }, fNote] },
   jv: { t: 'jv', title: 'قيد يدوي', wide: 1, check: v => { const d = sum(v.lines, l => l.dr), c = sum(v.lines, l => l.cr); return v.lines.some(l => !l.a) ? 'اختر الحساب في كل سطر.' : v.lines.some(l => (l.dr > 0) === (l.cr > 0)) ? 'كل سطر يكون مديناً أو دائناً، لا الاثنين.' : Math.abs(d - c) > 0.004 ? `القيد غير متوازن: المدين ${fnum(d, 2)} والدائن ${fnum(c, 2)}.` : ''; },
-    fields: () => [fDate(), { k: 'desc', l: 'البيان', req: 1 }, { k: 'lines', l: 'أطراف القيد', type: 'lines', cols: [{ k: 'a', l: 'الحساب', type: 'sel', opts: O.accs(), w: '40%' }, { k: 'dr', l: 'مدين', req: false }, { k: 'cr', l: 'دائن', req: false }, { k: 's', l: 'القطاع', type: 'sel', opts: O.sect, req: false }] },
+    fields: () => [fDate(), { k: 'desc', l: 'البيان', req: 1 }, { k: 'lines', l: 'أطراف القيد', type: 'lines', cols: [{ k: 'a', l: 'الحساب', type: 'sel', opts: O.accs(), w: '30%' }, { k: 'dr', l: 'مدين', req: false }, { k: 'cr', l: 'دائن', req: false }, { k: 's', l: 'القطاع', type: 'sel', opts: O.sect, req: false }, { k: 'p', l: 'عميل أو مورد', type: 'sel', opts: () => DB.parties.map(p => [p.id, p.n]), req: false }] },
       calc(v => { const d = sum(v.lines || [], l => +l.dr), c = sum(v.lines || [], l => +l.cr); return row(['مجموع المدين', N(d, 2)], ['مجموع الدائن', N(c, 2)], ['الفرق', N(d - c, 2)]); }),
       { k: 'cat', l: 'نوع الحركة النقدية', type: 'sel', ph: false, def: 'op', opts: [['op', 'تشغيلية'], ['inv', 'استثمارية'], ['fin', 'تمويلية']], show: v => (v.lines || []).some(l => l.a === '1101' || l.a === '1102'), hint: 'لتظهر في مكانها الصحيح في قائمة التدفقات النقدية.' }, fNote] },
   buy: { t: 'buy', title: 'فاتورة شراء للمخزن', wide: 1, fields: () => [fDate(), { k: 'ref', l: 'رقم فاتورة المورد' },
@@ -130,14 +132,14 @@ const MENU = [['g', 'المحاسبة', ['rcpt', 'pay', 'xfer', 'buy', 'adj', 'a
 /* ---------- saving, changing and deleting a document ---------- */
 const errKey = e => e.doc + '|' + e.msg;
 function newErrors(before) { const bad = L.err.filter(e => !before.has(errKey(e))); if (!bad.length) return ''; const e = bad[0], x = DOCS[e.doc]; return e.msg + (bad.some(b => b.doc !== e.doc) || (x && bad.length > 1) ? ` (ومعه تعارضات أخرى عددها ${fnum(bad.length - 1)})` : ''); }
-function commit(key, v, old) { const def = FORMS[key], x = def.out ? def.out(v) : v, before = new Set(L.err.map(errKey));
+function commit(key, v, old) { const st = stale(); if (st) return st; const def = FORMS[key], x = def.out ? def.out(v) : v, before = new Set(L.err.map(errKey));
   if (old) { const i = DB.docs.indexOf(old), known = new Set(def.fields(v).filter(Boolean).map(f => f.k).concat(Object.keys(x))), keep = {}; for (const k in old) if (!known.has(k)) keep[k] = old[k];
     DB.docs[i] = Object.assign(keep, { id: old.id, seq: old.seq, t: old.t, no: old.no }, x); rebuild(); const m = newErrors(before); if (m) { DB.docs[i] = old; rebuild(); return m; } }
   else { const prev = DB.nos[def.t] || 0; DB.seq++; DB.docs.push(Object.assign({ id: 'd' + DB.seq, seq: DB.seq, t: def.t, no: (DB.nos[def.t] = prev + 1) }, x)); rebuild(); const m = newErrors(before); if (m) { DB.docs.pop(); DB.seq--; DB.nos[def.t] = prev; rebuild(); return m; } }
   DB.touched = true; saveDB(); return ''; }
 function openDoc(key, pre, old) { const def = FORMS[key]; if (!def) return; EDITING = !!old; VIEWING = false; const init = old ? (def.inp ? def.inp(old) : old) : Object.assign({}, pre);
   Form.open(Object.assign({}, def, { title: (old ? 'تعديل: ' : '') + def.title + (old ? ' رقم ' + old.no : '') }), init, v => { const m = commit(key, v, old); if (m) return m; Dlg.closeAll(); toast(old ? 'حُفظ التعديل وأُعيد حساب الدفاتر.' : 'حُفظ ' + TYPES[key] + '.'); render(); }); }
-function removeDoc(id) { const x = DOCS[id]; if (!x) return; confirmBox('حذف المستند', `سيُحذف <b>${esc(tname(x))} رقم ${x.no}</b> بتاريخ ${esc(dL(x.d))} ويُعاد حساب الدفاتر كأنه لم يكن.`, 'حذف', () => { const before = new Set(L.err.map(errKey)), i = DB.docs.indexOf(x); DB.docs.splice(i, 1); rebuild(); const m = newErrors(before);
+function removeDoc(id) { const x = DOCS[id]; if (!x) return; confirmBox('حذف المستند', `سيُحذف <b>${esc(tname(x))} رقم ${x.no}</b> بتاريخ ${esc(dL(x.d))} ويُعاد حساب الدفاتر كأنه لم يكن.`, 'حذف', () => { const st = stale(); if (st) return toast(st, true); const before = new Set(L.err.map(errKey)), i = DB.docs.indexOf(x); DB.docs.splice(i, 1); rebuild(); const m = newErrors(before);
     if (m) { DB.docs.splice(i, 0, x); rebuild(); return toast('لا يمكن حذفه لأن مستندات لاحقة تعتمد عليه: ' + m, true); } DB.touched = true; saveDB(); Dlg.closeAll(); toast('حُذف المستند.'); render(); }, true); }
 function viewDoc(id) { const x = DOCS[id], ents = L.entries.filter(e => e.id === id); if (!x && !ents.length) return; const auto = !x, d = x || { t: 'dep', d: ents[0].d, no: ents[0].no }, key = fkey(d), def = FORMS[key]; EDITING = true; VIEWING = true;
   let rows = ''; if (def) { const v = def.inp ? def.inp(x) : x; def.fields(v).filter(f => f && f.k && f.k !== 'd' && (!f.show || f.show(v))).forEach(f => { const val = v[f.k]; if (val === undefined || val === '' || val === null || (f.type === 'num' && !val)) return;
@@ -147,7 +149,7 @@ function viewDoc(id) { const x = DOCS[id], ents = L.entries.filter(e => e.id ===
   const je = ents.map(e => `<p class="jd">${esc(e.desc)}</p><table class="lt ro"><thead><tr><th>الحساب</th><th class="n">مدين</th><th class="n">دائن</th><th>القطاع</th></tr></thead><tbody>${e.lines.map(l => `<tr><td><span class="n mut">${l.a}</span> ${esc(L.acc[l.a].n)}${l.p ? ` <span class="mut">(${esc(pname(l.p))})</span>` : ''}</td><td class="n">${l.d ? N(l.d, 2) : ''}</td><td class="n">${l.c ? N(l.c, 2) : ''}</td><td>${l.s !== 'g' ? stag(l.s) : ''}</td></tr>`).join('')}</tbody></table>`).join('');
   const errs = L.err.filter(e => e.doc === id);
   const paper = x && ['sale', 'fsale', 'rcpt', 'pay', 'buy'].includes(x.t);
-  Dlg.open(`<header class="dh">${x ? stag(docSec(x)) : ''}<h2>${esc(tname(d))}${auto ? '' : ' رقم ' + d.no}</h2><button type="button" class="xb" data-close aria-label="إغلاق">${ic('x')}</button></header><div class="db"><p class="pfarm">${esc(DB.set.farm)}</p>
+  Dlg.open(`<header class="dh">${x ? stag(docSec(x)) : ''}<h2>${esc(tname(d))}${auto ? '' : ' رقم ' + d.no}</h2><button type="button" class="xb" data-close aria-label="إغلاق">${ic('x')}</button></header><div class="db"><p class="pfarm">${esc(farmName())}</p>
     <p class="dd">${ic('cal')}<span>${esc(DF.wd.format(DT(d.d)))} ${esc(dL(d.d))}، الموافق ${esc(dH(d.d))}</span></p>${errs.map(e => `<div class="ferr">${esc(e.msg)}</div>`).join('')}${rows ? `<dl class="dl">${rows}</dl>` : ''}
     <div class="je${paper ? ' hidep' : ''}"><h4>القيد المحاسبي الذي أنشأه النظام</h4>${je || '<p class="mut">هذا المستند لا يحرّك أموالاً ولا مخزوناً، فلا قيد له.</p>'}</div>${paper ? '<div class="sign"><span>المحاسب</span><span>المستلم</span></div>' : ''}</div>
     <footer class="df">${auto ? '<span class="mut">يُنشئه النظام تلقائياً آخر كل شهر من سجل الأصول الثابتة.</span>' : `<button type="button" class="btn pri" data-act="edit" data-arg="${id}">${ic('edit')}<span>تعديل</span></button><button type="button" class="btn danger" data-act="del" data-arg="${id}">${ic('trash')}<span>حذف</span></button>`}<button type="button" class="btn" data-act="printDoc">${ic('print')}<span>طباعة</span></button><button type="button" class="btn" data-close>إغلاق</button></footer>`, 'wide'); }
@@ -164,7 +166,7 @@ const MASTER = {
 function openMaster(kind, id, pre) { const m = MASTER[kind], idk = m.idk || 'id', old = id ? m.list().find(x => x[idk] === id) : null; EDITING = !!old; VIEWING = false;
   const used = old && (JSON.stringify(DB.docs).includes('"' + old[idk] + '"') || (kind === 'acc' && E.ACC0.some(a => a.c === old.c)));
   const del = old && (() => { if (used) return toast(kind === 'acc' ? 'هذا الحساب يستخدمه النظام أو عليه حركة، فلا يُحذف.' : 'لا يُحذف لأن عليه مستندات مسجّلة. احذف مستنداته أولاً.', true); confirmBox('حذف', `سيُحذف «${esc(old.n)}» من القائمة.`, 'حذف', () => { m.list().splice(m.list().indexOf(old), 1); DB.touched = true; rebuild(); saveDB(); Dlg.closeAll(); toast('حُذف.'); if (route()[1]) location.hash = '#/' + route()[0]; else render(); }, true); });
-  Form.open({ title: (old ? 'تعديل ' : 'إضافة ') + m.title, fields: m.fields, del }, old ? (m.inp ? m.inp(old) : old) : Object.assign({}, pre), v => { const e = m.check && m.check(v, old); if (e) return e; if (m.out) v = m.out(v);
+  Form.open({ title: (old ? 'تعديل ' : 'إضافة ') + m.title, fields: m.fields, del }, old ? (m.inp ? m.inp(old) : old) : Object.assign({}, pre), v => { const st = stale(); if (st) return st; const e = m.check && m.check(v, old); if (e) return e; if (m.out) v = m.out(v);
     if (old) { Object.keys(old).forEach(k => { if (k !== idk && k !== 'k' && !(k in v)) delete old[k]; }); Object.assign(old, v); } else { if (!m.idk) v.id = m.pre + Date.now().toString(36); m.list().push(v); if (kind === 'acc') m.list().sort((a, b) => a.c < b.c ? -1 : 1); }
     DB.touched = true; rebuild(); saveDB(); Dlg.closeAll(); toast('حُفظ.'); render(); }); }
 
@@ -180,6 +182,9 @@ function crops() { const out = []; for (const h of DB.herds) { const mine = L.ev
   return out.sort((a, b) => (a.mate ? a.mate.d : a.first) < (b.mate ? b.mate.d : b.first) ? 1 : -1); }
 function alerts() { const out = [], add = (lvl, sec, txt, go, doc) => out.push({ lvl, sec, txt, go, doc });
   L.err.forEach(e => add('bad', 'g', 'مستند يحتاج تصحيحاً: ' + e.msg, null, e.doc));
+  if (!DEMO && DB.docs.length) { const m = Store.meta(), last = Math.max(m.backupAt || 0, DIRST === 'granted' ? m.dirAt || 0 : 0), dd = last ? Math.floor((Date.now() - last) / 864e5) : -1;
+    if (DIRST === 'prompt') add('warn', 'g', 'النسخ التلقائي إلى المجلد متوقف وينتظر إذنك. افتح الإعدادات واضغط «السماح».', '#/settings');
+    else if (DIRST !== 'granted' && (dd < 0 ? DB.docs.length >= 10 : dd >= 7)) add('warn', 'g', dd < 0 ? 'لم تؤخذ نسخة احتياطية خارج البرنامج بعد. خذ نسخة من الإعدادات واحفظها في مكان آمن.' : `مضى ${daysTxt(dd)} على آخر نسخة احتياطية خارج البرنامج.`, '#/settings'); }
   Object.values(L.batches).forEach(b => { if (b.n > 0 && b.days >= (DB.set.fatDays || 90)) add('warn', 'r', `«${b.name}» أتمّت ${daysTxt(b.days)} في التربية وفيها ${headTxt(b.n)}. حان وقت تسليمها للبيع.`, '#/raise/b/' + b.id); });
   Object.values(L.lots).forEach(l => { const dd = E.days(l.d, TODAY); if (l.n > 0 && dd >= 7) add('warn', 's', `${headTxt(l.n)} من «${l.name}» في حوش البيع منذ ${daysTxt(dd)}، وكل يوم يزيد تكلفتها.`, '#/sell'); });
   const last = {}; L.ev.forEach(e => { if (e.t === 'med') last[e.k + ':' + e.id] = e; });
@@ -198,27 +203,48 @@ const NAV = [['', [['', 'الرئيسية', 'home']]], ['المحاسبة الم
 const SCREENS = {};
 const route = () => location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
 function render() { const [pg, a, b] = route(), page = SCREENS[pg || 'home'] ? pg || 'home' : 'home', scr = SCREENS[page], nAl = alerts().filter(x => x.lvl !== 'info').length; xtN = 0; lineN = 0;
-  $('#side').innerHTML = `<a class="brand" href="#/"><svg viewBox="0 0 40 46" aria-hidden="true"><path d="M11 2h18l6 13v25a4 4 0 01-4 4H9a4 4 0 01-4-4V15z" fill="#F2C230"/><circle cx="20" cy="10" r="3.2" fill="#14241C"/><path d="M12 24h16M12 31h16M12 38h9" stroke="#14241C" stroke-width="2.6" stroke-linecap="round"/></svg><span><b>${esc(DB.set.farm)}</b><small>النظام المحاسبي</small></span></a>
-    <nav aria-label="القائمة الرئيسية">${NAV.map(([g, items]) => `${g ? `<h6>${esc(g)}</h6>` : ''}<ul>${items.map(([k, l, i, s]) => `<li><a href="#/${k}"${k === (page === 'home' ? '' : page) ? ' class="on" aria-current="page"' : ''}${s ? ` style="--sc:var(--${s}l)"` : ''}>${ic(i)}<span>${esc(l)}</span>${k === '' && nAl ? `<i class="cnt" title="تنبيهات">${nAl}</i>` : ''}</a></li>`).join('')}</ul>`).join('')}</nav>
-    <footer><p>${esc(DF.wd.format(DT(TODAY)))} ${esc(dL(TODAY))}</p><p>${esc(dH(TODAY))}</p>${DB.demo ? '<p class="demo">بيانات تجريبية لمزرعة غير حقيقية</p>' : ''}</footer>`;
+  $('#side').innerHTML = `<a class="brand" href="#/"><svg viewBox="0 0 40 46" aria-hidden="true"><path d="M11 2h18l6 13v25a4 4 0 01-4 4H9a4 4 0 01-4-4V15z" fill="#F2C230"/><circle cx="20" cy="10" r="3.2" fill="#14241C"/><path d="M12 24h16M12 31h16M12 38h9" stroke="#14241C" stroke-width="2.6" stroke-linecap="round"/></svg><span><b>${esc(farmName())}</b><small>النظام المحاسبي</small></span></a>
+    <nav aria-label="القائمة الرئيسية">${NAV.map(([g, items]) => `${g ? `<h6>${esc(g)}</h6>` : ''}<ul>${items.map(([k, l, i, s]) => `<li><a href="#/${k}"${k === (page === 'home' ? '' : page) ? ' class="on" aria-current="page"' : ''}${s ? ` style="--sc:var(--${s}l)"` : ''}>${ic(i)}<span>${esc(s ? SEC[s].n : l)}</span>${k === '' && nAl ? `<i class="cnt" title="تنبيهات">${nAl}</i>` : ''}</a></li>`).join('')}</ul>`).join('')}</nav>
+    <footer><p>${esc(DF.wd.format(DT(TODAY)))} ${esc(dL(TODAY))}</p><p>${esc(dH(TODAY))}</p>${DB.demo ? '<p class="demo">بيانات تجريبية لمزرعة غير حقيقية</p>' : ''}${DEMO ? '' : `<p>النسخة <span class="n">${VERSION}</span></p>`}</footer>`;
   const p = per(), body = scr.render(a, b), head = typeof scr.title === 'function' ? scr.title(a, b) : scr.title;
   $('#top').innerHTML = `<div class="tt">${scr.back && a ? `<a class="bk" href="#/${page}" aria-label="رجوع">${ic('go')}</a>` : ''}<h1>${esc(head)}</h1></div><div class="tools noprint">${scr.noPer ? '' : `<label class="per">${ic('cal')}<select id="per" aria-label="المدة">${PERIODS.map(([k, l]) => `<option value="${k}"${k === UI.per ? ' selected' : ''}>${l}</option>`).join('')}</select></label>${UI.per === 'c' ? `<input type="date" id="pf" value="${p.from}" aria-label="من تاريخ"><input type="date" id="pt" value="${p.to}" aria-label="إلى تاريخ">` : ''}`}
     <button type="button" class="btn ico" data-act="excel" title="تصدير جداول هذه الشاشة إلى Excel">${ic('sheet')}</button><button type="button" class="btn ico" data-act="print" title="طباعة">${ic('print')}</button><button type="button" class="btn pri" data-act="menu" title="إدخال جديد (F2)">${ic('plus')}<span>إدخال جديد</span></button></div>`;
-  $('#main').innerHTML = `<div class="phead"><b>${esc(DB.set.farm)}</b><span>${esc(head)}</span><span>${scr.noPer ? esc(dL(TODAY)) : esc(perTxt())}</span></div>${body}`; document.title = head + ' · ' + DB.set.farm; }
+  $('#main').innerHTML = `<div class="phead"><b>${esc(farmName())}</b><span>${esc(head)}</span><span>${scr.noPer ? esc(dL(TODAY)) : esc(perTxt())}</span></div>${body}`; document.title = head + ' · ' + farmName(); if (scr.after) scr.after(a, b); }
 const ACT = {
-  menu() { Dlg.open(`<header class="dh"><h2>إدخال جديد</h2><button type="button" class="xb" data-close aria-label="إغلاق">${ic('x')}</button></header><div class="db menu">${MENU.map(([s, g, list]) => `<section><h4>${s === 'g' ? esc(g) : stag(s, g)}</h4>${list.map(k => `<button type="button" data-act="new" data-arg="${k}">${esc(TYPES[k])}</button>`).join('')}</section>`).join('')}</div>`, 'wide'); },
+  menu() { Dlg.open(`<header class="dh"><h2>إدخال جديد</h2><button type="button" class="xb" data-close aria-label="إغلاق">${ic('x')}</button></header><div class="db menu">${MENU.map(([s, g, list]) => `<section><h4>${s === 'g' ? esc(g) : stag(s)}</h4>${list.map(k => `<button type="button" data-act="new" data-arg="${k}">${esc(TYPES[k])}</button>`).join('')}</section>`).join('')}</div>`, 'wide'); },
   new(k, el) { let pre = {}; try { pre = JSON.parse(el.dataset.pre || '{}'); } catch (e) {} if (Dlg.stack.length) Dlg.closeAll(); openDoc(k, pre); },
   doc: id => viewDoc(id), edit(id) { const x = DOCS[id]; Dlg.closeAll(); openDoc(fkey(x), null, x); }, del: id => removeDoc(id),
   master(k, el) { openMaster(k, el.dataset.id || '', el.dataset.pre ? JSON.parse(el.dataset.pre) : null); },
-  more(id) { FULL[id] = true; render(); }, print: () => window.print(), printDoc() { document.body.classList.add('pdoc'); const off = () => { document.body.classList.remove('pdoc'); window.removeEventListener('afterprint', off); }; window.addEventListener('afterprint', off); window.print(); setTimeout(off, 1500); }, excel: () => exportTables((typeof SCREENS[route()[0] || 'home'].title === 'string' ? SCREENS[route()[0] || 'home'].title : 'تقرير') + ' ' + TODAY),
+  /* what a customer owed, or a supplier was owed, on the day the books were opened */
+  openBal(t) { EDITING = false; VIEWING = false; const isC = t !== 's'; Form.open({ title: isC ? 'رصيد افتتاحي لعميل' : 'رصيد افتتاحي لمورد', fields: () => [fDate('تاريخ بدء الدفاتر'), { k: 'party', l: isC ? 'العميل' : 'المورد', type: 'sel', req: 1, opts: isC ? O.cust : O.supp }, { k: 'amt', l: isC ? 'المبلغ الذي عليه' : 'المبلغ الذي له علينا', type: 'num', req: 1, suf: 'ر.س' },
+      calc(() => `<small>${isC ? 'دين قديم على العميل من قبل استخدام البرنامج.' : 'دين قديم علينا للمورد من قبل استخدام البرنامج.'} يُسجَّل مقابل رأس المال، ولا يحرّك الصندوق.</small>`), fNote] }, {},
+    v => { const m = commit('jv', { d: v.d, desc: 'رصيد افتتاحي: ' + pname(v.party), note: v.note, lines: isC ? [{ a: '1110', dr: v.amt, cr: 0, p: v.party }, { a: '3101', dr: 0, cr: v.amt }] : [{ a: '3101', dr: v.amt, cr: 0 }, { a: '2101', dr: 0, cr: v.amt, p: v.party }] }); if (m) return m; Dlg.closeAll(); toast('حُفظ الرصيد الافتتاحي.'); render(); }); },
+  more(id) { FULL[id] = true; render(); }, print: () => window.print(), printDoc() { document.body.classList.add('pdoc'); const off = () => { document.body.classList.remove('pdoc'); window.removeEventListener('afterprint', off); }; window.addEventListener('afterprint', off); window.print(); setTimeout(off, 1500); }, excel: () => exportTables($('#top h1').textContent + ' ' + TODAY),
   tmode(k) { DB.set.tmode = k; saveDB(); render(); }, go(h) { location.hash = h; },
 };
 document.addEventListener('click', e => { const a = e.target.closest('[data-act]'); if (a) { const fn = ACT[a.dataset.act]; if (fn) { e.preventDefault(); fn(a.dataset.arg, a, e); } return; } const g = e.target.closest('[data-go]'); if (g && !e.target.closest('a,button,select,input')) location.hash = g.dataset.go; });
-document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-act],[data-go]')) { e.preventDefault(); e.target.click(); } if (e.key === 'F2' && !Dlg.stack.length) { e.preventDefault(); ACT.menu(); } });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('tr[data-act],[data-go]')) { e.preventDefault(); e.target.click(); } if (e.key === 'F2' && READY && !Dlg.stack.length) { e.preventDefault(); ACT.menu(); } });
 document.addEventListener('change', e => { const t = e.target; if (t.id === 'per') { UI.per = t.value; if (UI.per === 'c' && !UI.from) { UI.from = E.addDays(TODAY, -30); UI.to = TODAY; } saveUI(); render(); } else if (t.id === 'pf' || t.id === 'pt') { if (t.value) { UI[t.id === 'pf' ? 'from' : 'to'] = t.value; saveUI(); render(); } } });
-window.addEventListener('hashchange', () => { Dlg.closeAll(); render(); const m = $('#main'); if (m) m.scrollTop = 0; window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { if (!READY) { if (APP.lock && /^#act=/.test(location.hash)) location.reload(); return; } Dlg.closeAll(); render(); const m = $('#main'); if (m) m.scrollTop = 0; window.scrollTo(0, 0); });
 const seedDemo = () => { DB = Seed.make(TODAY); DB.demo = true; DB.touched = false; DB.day = TODAY; };
-/* untouched demo data is rebuilt each day, so the sample farm always looks like it is working today */
-function boot() { DB = loadDB(); if (!DB || (DB.demo && !DB.touched && DB.day !== TODAY)) { seedDemo(); saveDB(); }
-  try { rebuild(); render(); } catch (e) { console.error(e); $('#main').innerHTML = `<section class="panel"><header class="ph"><div><h3>تعذّر فتح البيانات المحفوظة</h3><p>الملف المحفوظ على هذا الجهاز تالف أو من نسخة أخرى. نزّله أولاً إن أردت، ثم أعد البيانات التجريبية.</p></div></header><div class="acts"><button type="button" class="btn" id="bk1">تنزيل البيانات كما هي</button><button type="button" class="btn pri" id="bk2">إعادة البيانات التجريبية</button></div></section>`;
-    $('#bk1').onclick = () => download('بيانات-محفوظة-' + TODAY + '.json', localStorage.getItem(KEY) || '', 'application/json'); $('#bk2').onclick = () => { seedDemo(); saveDB(); location.hash = '#/'; location.reload(); }; } }
+let READY = false, DIRST = 'none';                                   // state of the backup folder: none, granted, prompt, denied
+const dirCheck = () => Store.dirState().then(st => { const ch = st !== DIRST; DIRST = st; return ch; });
+function failPanel(e) { console.error(e); document.body.classList.remove('locked'); $('#top').innerHTML = '<div class="tt"><h1>تعذّر فتح البيانات</h1></div>';
+  $('#main').innerHTML = `<section class="panel"><header class="ph"><div><h3>تعذّر فتح البيانات المحفوظة</h3><p>${DEMO ? 'البيانات المحفوظة على هذا الجهاز تالفة أو من نسخة أخرى. نزّلها أولاً إن أردت، ثم أعد البيانات التجريبية.' : 'بياناتك ما زالت على الجهاز ولم تُمسح. نزّلها وأرسلها لنا لنصلحها، أو ارجع إلى نسخة يوم سابق.'}</p></div></header><div class="acts"><button type="button" class="btn pri" id="bk1">تنزيل البيانات كما هي</button><button type="button" class="btn" data-act="copies">نسخ الأيام السابقة</button>${DEMO ? '<button type="button" class="btn" id="bk2">إعادة البيانات التجريبية</button>' : ''}</div></section>`;
+  $('#bk1').onclick = () => download('بيانات-محفوظة-' + TODAY + '.json', localStorage.getItem(Store.K.db) || (DB ? JSON.stringify(DB) : ''), 'application/json'); if (DEMO) $('#bk2').onclick = () => { seedDemo(); saveDB(); location.hash = '#/'; location.reload(); }; }
+/* open the saved data, reshape it if this version of the program needs that, and show the first screen */
+async function start() { document.body.classList.remove('locked'); let up = 'same';
+  try { DB = await Store.load();
+    if (DEMO) { if (!DB || (DB.demo && !DB.touched && DB.day !== TODAY)) { seedDemo(); saveDB(); } }
+    else if (!DB) { DB = E.fresh(); DB.set.farm = ''; DB.set.fodder = FODDER0; DB.demo = false; saveDB(); }
+    if ((DB.v || 1) > SCHEMA) throw new Error('data from a newer version');
+    if ((DB.v || 1) < SCHEMA) { await Store.mark('قبل تحديث البرنامج', DB); up = Store.upgrade(DB); }
+    Store.tidy(DB); rebuild(); if (up === 'upgraded') saveDB(); await dirCheck(); READY = true; render(); } catch (e) { return failPanel(e); }
+  if (!DEMO) { const nw = PWA.news(); if (!DB.set.farm) ACT.welcome(); else if (nw.length) ACT.notes(nw); }
+  setInterval(() => { const t = todayISO(); if (t !== TODAY && !Dlg.stack.length) { TODAY = t; rebuild(); render(); } }, 60000);
+  window.addEventListener('storage', e => { if (e.key === Store.K.rev && !Dlg.stack.length && !Store.fresh(DB)) location.reload(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (!Store.fresh(DB) && !Dlg.stack.length) return location.reload(); dirCheck().then(ch => { if (ch && !Dlg.stack.length) render(); }); } });
+  document.addEventListener('pwa', () => { if (route()[0] === 'settings' && !Dlg.stack.length) render(); }); }
+async function boot() { await Store.init(); await Lic.init(); PWA.init();
+  if (APP.lock) { const m = location.hash.match(/^#act=(.+)$/); if (m) { Lic.activate(decodeURIComponent(m[1])); history.replaceState(null, '', location.pathname + location.search); } const st = Lic.state(); if (!st.ok) return Lic.screen(start, st.why); }
+  return start(); }

@@ -1,0 +1,7 @@
+/* Keeps the program's files on the device so it opens with no internet. Written by build.js for version 1.0.0 (28bf2fff). */
+const CACHE = 'mzapp-1.0.0-28bf2fff', FILES = ["./","style.css?v=28bf2fff","js/config.js?v=28bf2fff","js/version.js?v=28bf2fff","js/engine.js?v=28bf2fff","js/util.js?v=28bf2fff","js/store.js?v=28bf2fff","js/codes.js?v=28bf2fff","js/lic.js?v=28bf2fff","js/pwa.js?v=28bf2fff","js/app.js?v=28bf2fff","js/sectors.js?v=28bf2fff","js/reports.js?v=28bf2fff","fonts/plex-arabic-400.woff2","fonts/plex-arabic-500.woff2","fonts/plex-arabic-700.woff2","fonts/plex-latin-400.woff2","fonts/plex-latin-500.woff2","fonts/plex-latin-700.woff2","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","icons/icon-180.png"];
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(u => new Request(u, { cache: 'reload' }))))));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('mzapp-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('message', e => { if (e.data === 'skip') self.skipWaiting(); });
+self.addEventListener('fetch', e => { const r = e.request; if (r.method !== 'GET' || new URL(r.url).origin !== location.origin) return;
+  e.respondWith(caches.open(CACHE).then(c => c.match(r).then(hit => hit || (r.mode === 'navigate' ? c.match('./') : undefined)).then(hit => hit || fetch(r)))); });

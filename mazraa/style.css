@@ -55,6 +55,7 @@ span.n,b.n{direction:ltr;unicode-bidi:isolate;display:inline-block;font-variant-
 
 /* أزرار */
 .btn{height:36px;padding:0 14px;border:1px solid var(--line);background:#fff;border-radius:6px;font-weight:500;display:inline-flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap;text-decoration:none}
+a.btn{color:var(--ink)}
 .btn:hover{border-color:#B9B5A6;background:#FBFAF7}
 .btn.pri{background:var(--green);border-color:var(--green);color:#fff}
 .btn.pri:hover{background:var(--green2);border-color:var(--green2)}
@@ -348,6 +349,43 @@ input[data-num]{direction:ltr;text-align:right;font-variant-numeric:tabular-nums
 #toast.bad{background:var(--bad)}
 .phead{display:none}
 
+/* شاشة التفعيل، شريط التحديث، وصندوق مجلد النسخ */
+body.locked{display:block}
+body.locked #side,body.locked #top{display:none}
+body.locked #main{padding:0;max-width:none}
+.lkwrap{min-height:100vh;display:grid;place-items:center;padding:28px 16px;background:var(--side)}
+.lk{width:min(560px,100%);background:#fff;border-radius:12px;overflow:hidden}
+.lk>header{display:flex;align-items:center;gap:14px;padding:22px 26px 18px;border-bottom:1px solid var(--line2)}
+.lk>header svg{width:34px;height:40px;flex:none}
+.lk h1{font-size:19px;line-height:1.4}
+.lk>header p{color:var(--ink2);font-size:13px}
+.lk ol{list-style:none;margin:0;padding:6px 26px 4px;counter-reset:lk}
+.lk li{counter-increment:lk;position:relative;padding:16px 44px 16px 0;border-bottom:1px solid var(--line2)}
+.lk li:last-child{border-bottom:0}
+.lk li[hidden]{display:none}
+.lk li::before{content:counter(lk);position:absolute;inset-inline-start:0;top:15px;width:28px;height:28px;border-radius:50%;background:var(--tag);color:#14241C;font-weight:700;display:grid;place-items:center;font-size:14px}
+.lk h2{font-size:15px;margin-bottom:4px}
+.lk li>p{color:var(--ink2);font-size:13px;margin-bottom:8px}
+.lk .acts{margin-bottom:6px}
+.lk-id{margin:6px 0 10px!important}
+.lk-id .n{font-size:30px;font-weight:700;letter-spacing:.06em;color:var(--ink);background:var(--sur2);border:1px dashed #C6C2B3;border-radius:8px;padding:6px 16px}
+#lkForm{display:flex;gap:8px;flex-wrap:wrap}
+#lkCode{flex:1 1 200px;min-width:0;height:44px;border:1px solid #C6C2B3;border-radius:6px;padding:0 12px;font-size:18px;letter-spacing:.05em;text-align:center;text-transform:uppercase;font-variant-numeric:tabular-nums}
+#lkCode:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(30,107,70,.16);outline:0}
+#lkForm .btn{height:44px;padding:0 22px}
+#lkErr{margin:10px 0 0}
+.lk>footer{background:var(--sur2);padding:12px 26px;font-size:12.5px;color:var(--ink2);border-top:1px solid var(--line2)}
+.lk>footer p+p{margin-top:2px}
+.lk>footer a{color:inherit}
+#upd{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;background:var(--tag);color:#14241C;padding:8px 16px;font-weight:500}
+#upd .btn{border-color:#14241C;background:#14241C;color:#fff}
+.dirbox{border-top:1px solid var(--line2);padding-top:12px;margin-top:2px!important}
+.dirbox:empty{display:none}
+.dirbox h4{font-size:13.5px;margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.dirbox p{font-size:13px;color:var(--ink2);margin-bottom:8px}
+.dirbox .acts{margin-bottom:0}
+.nl{margin:0 0 12px;padding-inline-start:20px;color:var(--ink);font-size:13.5px;line-height:1.9}
+
 @media (max-width:1180px){.sm4,.ucs{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.uc{padding:0}.uc+.uc{border:0}.menu{grid-template-columns:repeat(3,minmax(0,1fr))}.dia-top{grid-template-columns:1fr}.fig:first-child{border:0;padding-inline-start:0}}
 @media (max-width:900px){
   body{display:block}
@@ -375,7 +413,7 @@ input[data-num]{direction:ltr;text-align:right;font-variant-numeric:tabular-nums
 @media print{
   @page{size:A4 landscape;margin:12mm}
   body{display:block;background:#fff;font-size:11.5px}
-  #side,#top,.noprint,.more,.tip,#toast{display:none!important}
+  #side,#top,.noprint,.more,.tip,#toast,#upd{display:none!important}
   #main{padding:0;max-width:none}
   .phead{display:flex;justify-content:space-between;gap:16px;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:14px;font-size:12px}
   .phead b{font-size:15px}
